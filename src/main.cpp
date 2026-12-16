@@ -71,40 +71,117 @@
 // }
 
 
+
+
+// #include <Arduino.h>
+
+// #define ADC_PIN 4
+// #define RELAY_PIN 16
+// #define ADC_THRESHOLD_ON 1800
+// #define ADC_THRESHOLD_OFF 2200
+// #define VREF 3100
+// #define ADC_RESOLUTION 4095
+
+// unsigned long previousMillis = 0;
+// unsigned long adcIntervalMs = 200;
+// bool relayState = false;
+
+// int RawToMillivolts(int adcRawData)
+// {
+//   return ((long)adcRawData * VREF) / ADC_RESOLUTION;
+// }
+
+// float calcRelativeErrorPercent(int calcVoltageMv, int calibVoltageMv)
+// {
+//   if (calibVoltageMv == 0)
+//   {
+//     return 0.0;
+//   }
+//   return ((float)abs(calcVoltageMv - calibVoltageMv) * 100.0) / calibVoltageMv;
+// }
+
+// void setup()
+// {
+//   Serial.begin(115200);
+//   delay(1000);
+
+//   pinMode(RELAY_PIN, OUTPUT);
+//   digitalWrite(RELAY_PIN, LOW);
+
+//   analogReadResolution(12);
+//   analogSetAttenuation(ADC_11db);
+// }
+
+// void loop()
+// {
+//   unsigned long currentMillis = millis();
+//   if (currentMillis - previousMillis >= adcIntervalMs)
+//   {
+//     previousMillis = currentMillis;
+
+//     int adcRawData = analogRead(ADC_PIN);
+//     int calcVoltageMv = RawToMillivolts(adcRawData);
+//     int calibVoltageMv = analogReadMilliVolts(ADC_PIN);
+//     float relErrorPercent = calcRelativeErrorPercent(calcVoltageMv, calibVoltageMv);
+
+//     Serial.printf("ADC value %d, Millivolts %d, Millivolts %d, Relative Error %.1f%% | ",
+//                   adcRawData, calcVoltageMv, calibVoltageMv, relErrorPercent);
+
+
+//     if (!relayState && adcRawData <= ADC_THRESHOLD_ON) {
+//       relayState = true;
+//       digitalWrite(RELAY_PIN, HIGH);
+//       Serial.println("RELAY ON");
+//     } 
+//     else if (relayState && adcRawData >= ADC_THRESHOLD_OFF) {
+//       relayState = false;
+//       digitalWrite(RELAY_PIN, LOW);
+//       Serial.println("RELAY OFF");
+//     } 
+//     else {
+//       Serial.println(relayState ? "RELAY ON (hold)" : "RELAY OFF (hold)");
+//     }
+//   }
+// }
+
+
+
 #include <Arduino.h>
+#include "Button.h"
 
 #define ADC_PIN 4
-#define RELAY_PIN 15
+#define RELAY_PIN 16
+#define LED_PIN 17
+#define MODE_PIN 18
+#define ONOFF_PIN 15
+
 #define ADC_THRESHOLD_ON 1800
 #define ADC_THRESHOLD_OFF 2200
-#define VREF 3100
-#define ADC_RESOLUTION 4095
 
 unsigned long previousMillis = 0;
-unsigned long adcIntervalMs = 200;
+const unsigned long adcIntervalMs = 200;
+
 bool relayState = false;
+bool isAutoMode = true;
 
-int RawToMillivolts(int adcRawData)
-{
-  return ((long)adcRawData * VREF) / ADC_RESOLUTION;
-}
+Button Mode(MODE_PIN);
+Button OnOff(ONOFF_PIN);
 
-float calcRelativeErrorPercent(int calcVoltageMv, int calibVoltageMv)
+void updateLeds()
 {
-  if (calibVoltageMv == 0)
-  {
-    return 0.0;
-  }
-  return ((float)abs(calcVoltageMv - calibVoltageMv) * 100.0) / calibVoltageMv;
+  digitalWrite(LED_PIN, isAutoMode ? LOW : HIGH);
 }
 
 void setup()
 {
-  Serial.begin(115200);
-  delay(1000);
-
   pinMode(RELAY_PIN, OUTPUT);
+  pinMode(LED_PIN, OUTPUT);
+
+  Mode.begin();
+  OnOff.begin();
+
   digitalWrite(RELAY_PIN, LOW);
+  updateLeds();
 
   analogReadResolution(12);
   analogSetAttenuation(ADC_11db);
@@ -112,32 +189,33 @@ void setup()
 
 void loop()
 {
+
+  if (Mode.isPressed()) {
+    isAutoMode = !isAutoMode;
+    updateLeds();
+  }
+
+  if (OnOff.isPressed() && !isAutoMode) {
+    relayState = !relayState;
+    digitalWrite(RELAY_PIN, relayState ? HIGH : LOW);
+  }
+
   unsigned long currentMillis = millis();
-  if (currentMillis - previousMillis >= adcIntervalMs)
-  {
+  if (currentMillis - previousMillis >= adcIntervalMs) {
     previousMillis = currentMillis;
 
-    int adcRawData = analogRead(ADC_PIN);
-    int calcVoltageMv = RawToMillivolts(adcRawData);
-    int calibVoltageMv = analogReadMilliVolts(ADC_PIN);
-    float relErrorPercent = calcRelativeErrorPercent(calcVoltageMv, calibVoltageMv);
+    if (isAutoMode) {
+      int adcRawData = analogRead(ADC_PIN);
 
-    Serial.printf("ADC value %d, Millivolts %d, Millivolts %d, Relative Error %.1f%% | ",
-                  adcRawData, calcVoltageMv, calibVoltageMv, relErrorPercent);
-
-
-    if (!relayState && adcRawData <= ADC_THRESHOLD_ON) {
-      relayState = true;
-      digitalWrite(RELAY_PIN, HIGH);
-      Serial.println("RELAY ON");
-    } 
-    else if (relayState && adcRawData >= ADC_THRESHOLD_OFF) {
-      relayState = false;
-      digitalWrite(RELAY_PIN, LOW);
-      Serial.println("RELAY OFF");
-    } 
-    else {
-      Serial.println(relayState ? "RELAY ON (hold)" : "RELAY OFF (hold)");
+      if (!relayState && adcRawData <= ADC_THRESHOLD_ON) {
+        relayState = true;
+        digitalWrite(RELAY_PIN, HIGH);
+      } 
+      else if (relayState && adcRawData >= ADC_THRESHOLD_OFF) {
+        relayState = false;
+        digitalWrite(RELAY_PIN, LOW);
+      }
     }
   }
 }
+
